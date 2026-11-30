@@ -58,7 +58,7 @@ wp cldsec-wp-security enable restrict-admin-page --ips="203.0.113.10,198.51.100.
 | 1 (strictest) | Allowed IP addresses only (no roles checked) | Only registered IP addresses |
 | 2 | Allowed IP addresses + Administrator only | Registered IP addresses + wherever an administrator logged in (for 24 hours) |
 | 3 | Allowed IP addresses + several roles | Registered IP addresses + wherever a user in a checked role logged in (for 24 hours) |
-| Reference | Official version | Wherever anyone logged in (for 24 hours) |
+| Reference | Official version | Every location in the record of anyone's logins over the last 24 hours |
 
 The more roles you check, the more people can get in just by logging in, so the setup becomes less strict.
 
