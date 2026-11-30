@@ -53,12 +53,14 @@ wp cldsec-wp-security enable restrict-admin-page --ips="203.0.113.10,198.51.100.
 
 ### How strict each setup is
 
-| Strictness | Setup | Who can reach the admin area |
+| Strictness | Setup | Client IP addresses that can reach the admin area |
 |---|---|---|
 | 1 (strictest) | Allowed IP addresses only (no roles checked) | Only registered IP addresses |
-| 2 | Allowed IP addresses + Administrator only | Registered IP addresses + wherever an administrator logged in (for 24 hours) |
-| 3 | Allowed IP addresses + several roles | Registered IP addresses + wherever a user in a checked role logged in (for 24 hours) |
-| Reference | Official version | Every location in the record of anyone's logins over the last 24 hours |
+| 2 | Allowed IP addresses + Administrator only | Registered IP addresses + IP addresses in the record of administrators' logins over the last 24 hours |
+| 3 | Allowed IP addresses + several roles | Registered IP addresses + IP addresses in the record of logins by users in checked roles over the last 24 hours |
+| Reference | Official version | Every IP address in the record of anyone's logins over the last 24 hours |
+
+Access is allowed per individual IP address. Even for the same company or person, a different office or connection (office and home, fiber and mobile data, and so on) has a different IP address, so only the IP addresses that logged in (or were registered) are allowed.
 
 The more roles you check, the more people can get in just by logging in, so the setup becomes less strict.
 
