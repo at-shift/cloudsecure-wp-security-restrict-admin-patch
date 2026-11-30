@@ -238,7 +238,7 @@ diff -ruN orig/modules/cloudsecure-wp.php cloudsecure-wp-security/modules/clouds
  					add_action( 'admin_notices', array( $this->restrict_admin_page, 'admin_notices' ), 10, 0 );
 diff -ruN orig/modules/restrict-admin-page.php cloudsecure-wp-security/modules/restrict-admin-page.php
 --- orig/modules/restrict-admin-page.php	2026-11-30 14:12:08
-+++ cloudsecure-wp-security/modules/restrict-admin-page.php	2026-11-30 14:33:03
++++ cloudsecure-wp-security/modules/restrict-admin-page.php	2026-11-30 15:12:17
 @@ -7,7 +7,21 @@
  class CloudSecureWP_Restrict_Admin_Page extends CloudSecureWP_Common {
  	private const KEY_FEATURE   = 'restrict_admin_page';
@@ -270,16 +270,22 @@ diff -ruN orig/modules/restrict-admin-page.php cloudsecure-wp-security/modules/r
  		);
  		return $ret;
  	}
-@@ -97,7 +113,7 @@
+@@ -95,9 +111,12 @@
+ 			$rules .= '    RewriteRule ^wp-admin/' . preg_quote( $path ) . " - [L]\n";
+ 		}
  
- 		$conds = '';
+-		$conds = '';
++		// プラグイン本体のファイルがあるときだけ制限を有効にする。
++		// FTPなどでプラグインのフォルダを削除・名前変更すると、.htaccess を編集しなくても制限が解除される。
++		$plugin_file = dirname( __DIR__ ) . '/cloudsecure-wp.php';
++		$conds       = '    RewriteCond "' . str_replace( '"', '\"', $plugin_file ) . "\" -f\n";
  		foreach ( $allow_ips as $ip ) {
 -			$conds .= '    RewriteCond %{REMOTE_ADDR} !^' . str_replace( '.', '\.', $ip ) . "$\n";
 +			$conds .= '    RewriteCond %{REMOTE_ADDR} !^' . preg_quote( $ip ) . "$\n";
  		}
  
  		$parse   = parse_url( site_url() );
-@@ -154,10 +170,302 @@
+@@ -154,10 +173,302 @@
  	 * @return array
  	 */
  	public function get_exclude_paths(): array {
@@ -583,7 +589,7 @@ diff -ruN orig/modules/restrict-admin-page.php cloudsecure-wp-security/modules/r
  	 * プライベートIP判定
  	 *
  	 * @param string $ip
-@@ -194,11 +502,28 @@
+@@ -194,11 +505,28 @@
  			}
  		}
  

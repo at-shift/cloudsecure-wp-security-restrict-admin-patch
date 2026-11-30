@@ -19,8 +19,11 @@ As a result:
 - If the site builder has not logged in for more than 24 hours and the client logs in, the builder's IP address is dropped from the allow list. The admin area then suddenly returns 404, even though the builder is still logged in.
 - On membership sites, a member (subscriber) logging in also gets their IP address allowed, and also triggers a rebuild of the allow list.
 - There is no way to register IP addresses that should always be allowed.
+- If you are locked out by the 404 and delete the plugin over FTP, the restriction stays in `.htaccess`, and the 404 does not go away.
 
-This patch fixes these problems by adding **login-based allowing that depends on WordPress roles** and **registration of multiple always-allowed IP addresses**.
+This patch fixes these problems by adding **login-based allowing that depends on WordPress roles** and **registration of multiple always-allowed IP addresses**, and by making **the restriction turn off automatically when the plugin is removed**.
+
+See [Common problems and causes](#common-problems-and-causes) for each symptom, its cause, and how to fix it.
 
 ## New settings
 
@@ -33,6 +36,7 @@ Note: the plugin's admin screens are available in Japanese only. In the screensh
 | Roles to allow automatically | Choose which roles get their IP address allowed when they log in. Both standard WordPress roles and roles added by other plugins are listed. Logins by roles that are not selected do not rewrite `.htaccess`. The default for new installs is Administrator only. |
 | Allowed IP addresses | Register multiple IP addresses (IPv4 / IPv6, one per line) that are always allowed, regardless of login history. You can add a note after `#`, as in `203.0.113.10 # Office`. |
 | Last login list | Shows the last login time and user name for each registered IP address. IP addresses with no login for 90 days or more since they were registered (or last logged in) are marked as candidates for removal. |
+| Automatic release when the plugin is removed (no setup needed) | The `.htaccess` restriction applies only while the plugin's main file exists. Deleting or renaming the plugin folder over FTP lifts the restriction without editing `.htaccess`. |
 
 You can also configure these with WP-CLI:
 
@@ -65,7 +69,7 @@ A zip with the patch already applied is available on the [Releases](https://gith
 > Safari on a Mac may unzip downloads automatically, leaving a folder instead of a zip. If that happens, turn off "Open 'safe' files after downloading" in Safari > Settings > General and download again, or use another browser such as Chrome.
 
 > [!WARNING]
-> Before you start, make sure you can access your site's files with FTP or your host's file manager. If you ever get locked out of the admin area, rename the `wp-content/plugins/cloudsecure-wp-security` folder to stop the plugin, then remove the section from `# BEGIN restrict_admin_page` to `# END restrict_admin_page` in `.htaccess`.
+> Before you start, make sure you can access your site's files with FTP or your host's file manager. If you ever get locked out of the admin area, see [The admin area stays 404 after deleting the plugin](#the-admin-area-stays-404-after-deleting-the-plugin).
 
 ### With the terminal
 
@@ -97,6 +101,50 @@ Updating the official plugin overwrites the changes made by this patch.
 - If it reports that the patch does not apply, the official plugin has changed the affected files, and the patch needs to be updated.
 
 The version the patch was tested with is listed in [TESTED_VERSION](TESTED_VERSION).
+
+## Common problems and causes
+
+These are problems that occur when "Admin Page Access Restriction" is enabled in the official CloudSecure WP Security, with their causes and fixes. Under "With this patch", each item explains how the patch changes the behavior.
+
+The feature allows access to `/wp-admin/` only from IP addresses that have logged in successfully, and returns a 404 error to everyone else. The allow list is written to `.htaccess` between `# BEGIN restrict_admin_page` and `# END restrict_admin_page`, and Apache (mod_rewrite) handles it directly. Blocked requests are internally rewritten to the URL `cloudsecurewp_404`. Almost all of the problems below come from this design.
+
+### The admin area (/wp-admin/) suddenly returns 404 Not Found even though you are logged in
+
+**Cause**: Each time anyone logs in, the allow list in `.htaccess` is rebuilt, and any IP address that has not logged in within the last 24 hours is removed. If you stay logged in for more than 24 hours and someone else (a client or another administrator) then logs in, your IP address is removed, and the admin area returns 404 even though you are still logged in. The feature is designed for a single user in a single environment.
+
+**Fix**: Log in again from the login page (`wp-login.php`, or the URL you set with the plugin's login URL change feature). Logging in allows your IP address again.
+
+**With this patch**: IP addresses registered as allowed IP addresses are never removed, no matter who logs in. Logins by roles not selected in "Roles to allow automatically" do not rebuild the allow list.
+
+### Opening a bookmarked /wp-admin/ shows a 404 instead of the login page
+
+**Cause**: Normally, WordPress redirects you to the login page when you open `/wp-admin/` without being logged in. With this feature on, requests from IP addresses that are not allowed get a 404 from `.htaccess` before they reach WordPress, so the redirect never happens.
+
+**Fix**: Bookmark the login page (`wp-login.php`, or your custom login URL) instead of `/wp-admin/`.
+
+**With this patch**: Registered IP addresses can open `/wp-admin/` even when not logged in, so they are redirected to the login page as usual.
+
+### The admin area stays 404 after deleting the plugin
+
+**Cause**: The `.htaccess` restriction is removed only when you deactivate the plugin from the WordPress admin. If you are locked out by the 404 and delete or rename the plugin folder over FTP or a file manager instead, the cleanup never runs. The section from `# BEGIN restrict_admin_page` to `# END restrict_admin_page` stays in `.htaccess`, and the 404 continues.
+
+**Fix**: Open the `.htaccess` file in your site's root over FTP, delete everything from `# BEGIN restrict_admin_page` to `# END restrict_admin_page`, and save it. Back up `.htaccess` before editing it.
+
+**With this patch**: The restriction has an extra condition: it applies only while the plugin's main file exists. Deleting or renaming the plugin folder over FTP is enough to lift the restriction, with no need to edit `.htaccess`. Renaming the folder back turns the restriction on again. This condition is written to `.htaccess` the next time the allow list is rebuilt after applying the patch (when the settings are saved, or when a user in a selected role logs in). Restrictions written before the patch was applied do not have it, so use the fix above in that case.
+
+### On a membership site, members get access to the admin area just by logging in
+
+**Cause**: The feature does not look at the user's role. Every IP address that logs in successfully is allowed. When a member (such as a subscriber) logs in, their IP address can reach `/wp-admin/`, and the allow list is rebuilt, which can also remove administrators' IP addresses.
+
+**With this patch**: Only logins by roles selected in "Roles to allow automatically" are allowed (Administrator only by default). Logins by other roles do not rewrite `.htaccess`.
+
+### The admin area suddenly returns 404 while you are working (mobile data, tethering, switching networks)
+
+**Cause**: Access is allowed per IP address. If your IP address changes while you are working, the new address is not allowed, so you get a 404 even though you are logged in.
+
+**Fix**: Log in again from the login page.
+
+**With this patch**: Registering an IP address does not help on connections whose IP address changes. Register fixed IP addresses, or addresses that rarely change (such as fiber connections at home or the office).
 
 ## License
 
