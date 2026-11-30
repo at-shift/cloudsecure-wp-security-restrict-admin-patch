@@ -24,6 +24,8 @@ WordPress プラグイン [CloudSecure WP Security](https://wordpress.org/plugin
 
 ## 追加される設定
 
+![パッチ適用後の「管理画面アクセス制限」設定画面](docs/images/settings-ja.png)
+
 | 設定 | 内容 |
 |---|---|
 | 自動許可する権限グループ | ログイン時にIPを自動で許可するロールを選べます。WordPress標準のロールに加え、プラグインなどで追加したロールも選べます。選んでいないロールのログインでは .htaccess を書き換えません。新規の初期値は「管理者」のみ。 |

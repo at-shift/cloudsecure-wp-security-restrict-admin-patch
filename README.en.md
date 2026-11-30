@@ -24,7 +24,9 @@ This patch fixes these problems by adding **login-based allowing that depends on
 
 ## New settings
 
-Note: the plugin's admin screens are available in Japanese only.
+Note: the plugin's admin screens are available in Japanese only. In the screenshot below, the English text in blue italics is a translation added for this README; it does not appear in the plugin.
+
+![The Admin Page Access Restriction settings screen after applying the patch, with English translations added](docs/images/settings-en.png)
 
 | Setting | Description |
 |---|---|

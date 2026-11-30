@@ -1,6 +1,6 @@
 diff -ruN orig/modules/admin/restrict-admin-page.php cloudsecure-wp-security/modules/admin/restrict-admin-page.php
 --- orig/modules/admin/restrict-admin-page.php	2026-11-30 14:12:08
-+++ cloudsecure-wp-security/modules/admin/restrict-admin-page.php	2026-11-30 14:33:03
++++ cloudsecure-wp-security/modules/admin/restrict-admin-page.php	2026-11-30 15:00:20
 @@ -19,6 +19,7 @@
  	 */
  	public function prepare_view_data(): void {
@@ -121,7 +121,7 @@ diff -ruN orig/modules/admin/restrict-admin-page.php cloudsecure-wp-security/mod
 +					<tr>
 +						<td><code><?php echo esc_html( $entry['ip'] ); ?></code></td>
 +						<td><?php echo esc_html( $entry['memo'] ); ?></td>
-+						<td>
++						<td style="white-space:nowrap;">
 +							<?php if ( $last_at > 0 ) : ?>
 +								<?php echo esc_html( wp_date( 'Y/m/d H:i', $last_at ) ); ?>
 +							<?php else : ?>
