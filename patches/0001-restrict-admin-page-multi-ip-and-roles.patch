@@ -1,0 +1,618 @@
+diff -ruN orig/modules/admin/restrict-admin-page.php cloudsecure-wp-security/modules/admin/restrict-admin-page.php
+--- orig/modules/admin/restrict-admin-page.php	2026-11-30 14:12:08
++++ cloudsecure-wp-security/modules/admin/restrict-admin-page.php	2026-11-30 14:33:03
+@@ -19,6 +19,7 @@
+ 	 */
+ 	public function prepare_view_data(): void {
+ 		$this->datas = $this->restrict_admin_page->get_settings();
++		$this->datas['restrict_admin_page_ips'] = $this->restrict_admin_page->get_allow_ip_entries();
+ 
+ 		if ( ! empty( $_POST ) && check_admin_referer( $this->restrict_admin_page->get_feature_key() . '_csrf' ) ) {
+ 
+@@ -42,6 +43,31 @@
+ 						$tmp                 = sanitize_textarea_field( wp_unslash( $_POST[ $key ] ?? '' ) );
+ 						$this->datas[ $key ] = $this->restrict_admin_page->text2array( $tmp );
+ 						break;
++
++					case 'restrict_admin_page_ips':
++						$tmp    = sanitize_textarea_field( wp_unslash( $_POST[ $key ] ?? '' ) );
++						$parsed = $this->restrict_admin_page->parse_ip_text( $tmp );
++
++						if ( ! empty( $parsed['invalid'] ) ) {
++							$this->errors[] = '許可IPアドレスの形式が不正です：' . implode( ', ', $parsed['invalid'] );
++							// 入力内容を残して再表示する
++							$this->datas[ $key ] = $tmp;
++						} else {
++							$this->datas[ $key ] = $parsed['entries'];
++						}
++						break;
++
++					case 'restrict_admin_page_roles':
++						$all_roles = array_keys( wp_roles()->roles );
++						$posted    = array_map( 'sanitize_key', (array) wp_unslash( $_POST[ $key ] ?? array() ) );
++						$roles     = array_values( array_intersect( $posted, $all_roles ) );
++
++						if ( count( $roles ) !== count( $posted ) ) {
++							$this->errors[] = '権限グループの値が不正です';
++						}
++
++						$this->datas[ $key ] = $roles;
++						break;
+ 				}
+ 			}
+ 
+@@ -49,8 +75,13 @@
+ 
+ 				$old_data = $this->restrict_admin_page->get_settings();
+ 				$this->restrict_admin_page->save_settings( $this->datas );
++				$this->restrict_admin_page->mark_registered_ips();
+ 
+ 				if ( 't' === $this->datas['restrict_admin_page'] ) {
++					// 設定を保存した管理者自身の接続元IPは、自動許可として記録しておく
++					$current_user = wp_get_current_user();
++					$this->restrict_admin_page->record_login( $this->restrict_admin_page->get_client_ip(), (string) $current_user->user_login, true );
++
+ 					if ( $this->restrict_admin_page->update() ) {
+ 						$this->messages[] = '管理画面アクセス制限機能が有効になりました。';
+ 					} else {
+@@ -59,7 +90,10 @@
+ 
+ 						$this->datas['restrict_admin_page']       = 'f';
+ 						$this->datas['restrict_admin_page_paths'] = $old_data['restrict_admin_page_paths'];
++						$this->datas['restrict_admin_page_ips']   = $old_data['restrict_admin_page_ips'];
++						$this->datas['restrict_admin_page_roles'] = $old_data['restrict_admin_page_roles'];
+ 						$this->restrict_admin_page->save_settings( $this->datas );
++						$this->datas['restrict_admin_page_ips'] = $this->restrict_admin_page->get_allow_ip_entries();
+ 					}
+ 				} elseif ( $this->restrict_admin_page->remove_htaccess() ) {
+ 						$this->messages[] = '管理画面アクセス制限機能が無効になりました。';
+@@ -73,6 +107,10 @@
+ 			$this->datas['restrict_admin_page_paths'] = $this->array2text( $this->datas['restrict_admin_page_paths'] );
+ 		}
+ 
++		if ( is_array( $this->datas['restrict_admin_page_ips'] ) ) {
++			$this->datas['restrict_admin_page_ips'] = $this->restrict_admin_page->ip_entries_to_text( $this->datas['restrict_admin_page_ips'] );
++		}
++
+ 		$this->datas = $this->get_checked( $this->datas, array( 'restrict_admin_page' ) );
+ 	}
+ 
+@@ -94,16 +132,79 @@
+ 		</div>
+ 		<div class="title-bottom-text">
+ 			管理画面にログインしていない接続元IPアドレスから管理ページ（/wp-admin/以降）にアクセスすると、404エラー（Not Found）を返します。<br />
+-			24時間以上管理画面にログインしていない接続元IPアドレスが対象です。<br />
++			「自動許可する権限グループ」のユーザーがログインした接続元IPアドレスは、<?php echo esc_html( CloudSecureWP_Restrict_Admin_Page::AUTO_ALLOW_HOURS ); ?>時間アクセスを許可します。<br />
++			「許可IPアドレス」に登録したIPアドレスからは、ログイン履歴に関係なく常にアクセスできます。<br />
+ 			<strong>※この機能を使用するには「mod_rewrite」がサーバーにロードされている必要があります。</strong>
+ 		</div>
+ 		<?php
+ 	}
+ 
+ 	/**
++	 * 登録IPの最終ログイン一覧
++	 */
++	private function render_ip_status(): void {
++		$entries = $this->restrict_admin_page->get_allow_ip_entries();
++
++		if ( empty( $entries ) ) {
++			return;
++		}
++
++		$history = $this->restrict_admin_page->get_login_history();
++		$stale   = time() - CloudSecureWP_Restrict_Admin_Page::STALE_DAYS * DAY_IN_SECONDS;
++		?>
++		<table class="widefat striped" style="margin-top:12px;max-width:720px;">
++			<thead>
++				<tr>
++					<th style="white-space:nowrap;">IPアドレス</th>
++					<th style="white-space:nowrap;">メモ</th>
++					<th style="white-space:nowrap;">最終ログイン</th>
++					<th style="white-space:nowrap;">ユーザー</th>
++				</tr>
++			</thead>
++			<tbody>
++				<?php foreach ( $entries as $entry ) : ?>
++					<?php
++					$row      = $history[ $entry['ip'] ] ?? array();
++					$last_at  = (int) ( $row['last_login_at'] ?? 0 );
++					$is_stale = max( $last_at, (int) ( $row['registered_at'] ?? 0 ) ) < $stale;
++					?>
++					<tr>
++						<td><code><?php echo esc_html( $entry['ip'] ); ?></code></td>
++						<td><?php echo esc_html( $entry['memo'] ); ?></td>
++						<td>
++							<?php if ( $last_at > 0 ) : ?>
++								<?php echo esc_html( wp_date( 'Y/m/d H:i', $last_at ) ); ?>
++							<?php else : ?>
++								記録なし
++							<?php endif; ?>
++							<?php if ( $is_stale ) : ?>
++								<span style="color:#b32d2e;font-weight:bold;">（削除候補）</span>
++							<?php endif; ?>
++						</td>
++						<td><?php echo esc_html( $row['last_user'] ?? '' ); ?></td>
++					</tr>
++				<?php endforeach; ?>
++			</tbody>
++		</table>
++		<div class="pale-text">
++			登録（またはログイン）から<?php echo esc_html( CloudSecureWP_Restrict_Admin_Page::STALE_DAYS ); ?>日以上ログインがないIPアドレスは「削除候補」と表示します。<br />
++			最終ログインは、この機能で登録したIPアドレスからのログインを記録したものです（登録前のログインは記録されていません）。
++		</div>
++		<?php
++	}
++
++	/**
+ 	 * ページコンテンツ
+ 	 */
+ 	protected function page(): void {
++		$all_roles     = wp_roles()->roles;
++		// 入力エラーで再表示する場合も、送信されたチェック状態を残す
++		$allowed_roles = is_array( $this->datas['restrict_admin_page_roles'] ?? null ) ? $this->datas['restrict_admin_page_roles'] : null;
++		$is_legacy     = null === $allowed_roles;
++
++		if ( $is_legacy ) {
++			$allowed_roles = array_keys( $all_roles );
++		}
+ 		?>
+ 		<form method="post">
+ 			<div class="enabled-or-disabled">
+@@ -112,6 +213,42 @@
+ 			</div>
+ 			<div class="box">
+ 				<div class="box-bottom">
++					<div class="box-row flex-start">
++						<div class="box-row-title not-label">
++						自動許可する権限グループ
++						</div>
++						<div class="box-row-content">
++							<?php foreach ( $all_roles as $role => $role_info ) : ?>
++								<input type="checkbox" class="checkbox" id="restrict_admin_page_role_<?php echo esc_attr( $role ); ?>" name="restrict_admin_page_roles[]"
++										value="<?php echo esc_attr( $role ); ?>"<?php checked( in_array( $role, $allowed_roles, true ) ); ?> />
++								<label for="restrict_admin_page_role_<?php echo esc_attr( $role ); ?>"><?php echo esc_html( translate_user_role( $role_info['name'] ) ); ?>（<?php echo esc_html( $role ); ?>）</label>
++								<br/>
++							<?php endforeach; ?>
++							<div class="pale-text">
++								チェックした権限グループのユーザーがログインすると、その接続元IPアドレスからの管理ページへのアクセスを許可します。<br />
++								チェックしていない権限グループ（会員など）のユーザーがログインしても、許可するIPアドレスは変わりません。<br />
++								プラグインなどで追加した権限グループも選択できます。
++								<?php if ( $is_legacy ) : ?>
++									<br /><strong>※現在は従来どおり全ての権限グループが対象です。保存するとチェックした権限グループのみが対象になります。</strong>
++								<?php endif; ?>
++							</div>
++						</div>
++					</div>
++					<div class="box-row flex-start">
++						<div class="box-row-title not-label pt-12">
++						許可IPアドレス
++						</div>
++						<div class="box-row-content">
++							<textarea class="restrict-textarea" name="restrict_admin_page_ips" placeholder="203.0.113.10 # 自社"><?php echo esc_textarea( $this->datas['restrict_admin_page_ips'] ); ?></textarea>
++							<div class="pale-text">
++								管理画面へのアクセスを常に許可したいIPアドレスを入力してください（IPv4 / IPv6）。<br />
++								複数のIPアドレスを登録したい場合、改行して登録してください。<br />
++								「#」の後ろにメモを書けます（例：203.0.113.10 # 自社）。<br />
++								現在の接続元IPアドレス：<?php echo esc_html( $this->restrict_admin_page->get_client_ip() ); ?>
++							</div>
++							<?php $this->render_ip_status(); ?>
++						</div>
++					</div>
+ 					<div class="box-row flex-start">
+ 						<div class="box-row-title not-label pt-12">
+ 						除外パス
+diff -ruN orig/modules/cli/class-cloudsecure-wp-cli-base.php cloudsecure-wp-security/modules/cli/class-cloudsecure-wp-cli-base.php
+--- orig/modules/cli/class-cloudsecure-wp-cli-base.php	2026-11-30 14:12:08
++++ cloudsecure-wp-security/modules/cli/class-cloudsecure-wp-cli-base.php	2026-11-30 14:28:24
+@@ -138,7 +138,7 @@
+ 			'login-notification' => array( 'body' ),
+ 		),
+ 		'array' => array(
+-			'restrict-admin-page'       => array( 'paths' ),
++			'restrict-admin-page'       => array( 'paths', 'ips', 'roles' ),
+ 			'disable-restapi'           => array( 'exclude' ),
+ 			'two-factor-authentication' => array( 'enabled_roles' ),
+ 		),
+diff -ruN orig/modules/cli/commands/class-cloudsecure-wp-cli-enable.php cloudsecure-wp-security/modules/cli/commands/class-cloudsecure-wp-cli-enable.php
+--- orig/modules/cli/commands/class-cloudsecure-wp-cli-enable.php	2026-11-30 14:12:08
++++ cloudsecure-wp-security/modules/cli/commands/class-cloudsecure-wp-cli-enable.php	2026-11-30 14:28:24
+@@ -45,6 +45,7 @@
+ 	 * wp cldsec-wp-security enable disable-login
+ 	 * wp cldsec-wp-security enable disable-login --interval=5 --duration=60
+ 	 * wp cldsec-wp-security enable restrict-admin-page --paths="css,images"
++	 * wp cldsec-wp-security enable restrict-admin-page --ips="203.0.113.10,198.51.100.20" --roles="administrator,editor"
+ 	 * wp cldsec-wp-security enable login-notification --body="ログインしました__CLDSEC_NEWLINE__日時: {$date}"
+ 	 *
+ 	 * ## OPTIONS
+diff -ruN orig/modules/cloudsecure-wp.php cloudsecure-wp-security/modules/cloudsecure-wp.php
+--- orig/modules/cloudsecure-wp.php	2026-11-30 14:12:08
++++ cloudsecure-wp-security/modules/cloudsecure-wp.php	2026-11-30 14:27:34
+@@ -194,7 +194,7 @@
+ 
+ 			if ( $this->restrict_admin_page->is_enabled() ) {
+ 				if ( $this->htaccess->setting_tag_exists( $this->restrict_admin_page->get_feature_key() ) ) {
+-					add_action( 'wp_login', array( $this->restrict_admin_page, 'update' ), 1, 2 );
++					add_action( 'wp_login', array( $this->restrict_admin_page, 'on_login' ), 1, 2 );
+ 
+ 				} else {
+ 					add_action( 'admin_notices', array( $this->restrict_admin_page, 'admin_notices' ), 10, 0 );
+diff -ruN orig/modules/restrict-admin-page.php cloudsecure-wp-security/modules/restrict-admin-page.php
+--- orig/modules/restrict-admin-page.php	2026-11-30 14:12:08
++++ cloudsecure-wp-security/modules/restrict-admin-page.php	2026-11-30 14:33:03
+@@ -7,7 +7,21 @@
+ class CloudSecureWP_Restrict_Admin_Page extends CloudSecureWP_Common {
+ 	private const KEY_FEATURE   = 'restrict_admin_page';
+ 	private const KEY_PATHS     = self::KEY_FEATURE . '_paths';
++	private const KEY_IPS       = self::KEY_FEATURE . '_ips';
++	private const KEY_ROLES     = self::KEY_FEATURE . '_roles';
++	private const KEY_HISTORY   = self::KEY_FEATURE . '_login_history';
+ 	private const DEFAULT_PATHS = array( 'css', 'images', 'admin-ajax.php', 'load-styles.php', 'site-health.php' );
++	private const DEFAULT_ROLES = array( 'administrator' );
++
++	/** ログインしたIPを自動で許可しておく時間（時間） */
++	public const AUTO_ALLOW_HOURS = 24;
++
++	/** 登録IPを「削除候補」として表示するまでの未使用日数 */
++	public const STALE_DAYS = 90;
++
++	/** 登録IPのメモの最大文字数 */
++	public const MEMO_MAX_LENGTH = 100;
++
+ 	private $config;
+ 	private $htaccess;
+ 	private $disable_login;
+@@ -47,6 +61,8 @@
+ 			// self::KEY_FEATURE => $this->check_environment() && $this->htaccess->is_enabled() ? 't' : 'f',
+ 			self::KEY_FEATURE => 'f',
+ 			self::KEY_PATHS   => self::DEFAULT_PATHS,
++			self::KEY_IPS     => array(),
++			self::KEY_ROLES   => self::DEFAULT_ROLES,
+ 		);
+ 		return $ret;
+ 	}
+@@ -97,7 +113,7 @@
+ 
+ 		$conds = '';
+ 		foreach ( $allow_ips as $ip ) {
+-			$conds .= '    RewriteCond %{REMOTE_ADDR} !^' . str_replace( '.', '\.', $ip ) . "$\n";
++			$conds .= '    RewriteCond %{REMOTE_ADDR} !^' . preg_quote( $ip ) . "$\n";
+ 		}
+ 
+ 		$parse   = parse_url( site_url() );
+@@ -154,10 +170,302 @@
+ 	 * @return array
+ 	 */
+ 	public function get_exclude_paths(): array {
+-		return $this->config->get( self::KEY_PATHS ) ?? array();
++		$paths = $this->config->get( self::KEY_PATHS );
++		return is_array( $paths ) ? $paths : array();
+ 	}
+ 
+ 	/**
++	 * 許可IPとして登録可能な値か判定（IPv4 / IPv6 の単一アドレス）
++	 *
++	 * @param string $ip
++	 * @return bool
++	 */
++	public function is_valid_allow_ip( string $ip ): bool {
++		return false !== filter_var( trim( $ip ), FILTER_VALIDATE_IP );
++	}
++
++	/**
++	 * 登録IP（メモ付き）を取得
++	 * 保存形式は array( array( 'ip' => '', 'memo' => '' ), ... )。
++	 * WP-CLI などから文字列の配列で保存された場合も受け付ける。
++	 *
++	 * @return array
++	 */
++	public function get_allow_ip_entries(): array {
++		$raw     = $this->config->get( self::KEY_IPS );
++		$entries = array();
++
++		if ( ! is_array( $raw ) ) {
++			return $entries;
++		}
++
++		foreach ( $raw as $row ) {
++			if ( is_array( $row ) ) {
++				$ip   = trim( (string) ( $row['ip'] ?? '' ) );
++				$memo = trim( (string) ( $row['memo'] ?? '' ) );
++			} else {
++				$parsed = $this->parse_ip_line( (string) $row );
++				$ip     = $parsed['ip'];
++				$memo   = $parsed['memo'];
++			}
++
++			if ( $this->is_valid_allow_ip( $ip ) && ! isset( $entries[ $ip ] ) ) {
++				$entries[ $ip ] = array(
++					'ip'   => $ip,
++					'memo' => $memo,
++				);
++			}
++		}
++
++		return array_values( $entries );
++	}
++
++	/**
++	 * 常に許可するIPアドレスを取得（管理画面で登録した値）
++	 *
++	 * @return array
++	 */
++	public function get_allow_ips(): array {
++		return array_column( $this->get_allow_ip_entries(), 'ip' );
++	}
++
++	/**
++	 * 「IP # メモ」形式の1行を分解
++	 *
++	 * @param string $line
++	 * @return array array( 'ip' => string, 'memo' => string )
++	 */
++	public function parse_ip_line( string $line ): array {
++		$parts = explode( '#', $line, 2 );
++		$ip    = preg_replace( '|\s|', '', $parts[0] );
++		$memo  = isset( $parts[1] ) ? trim( preg_replace( '|\s+|u', ' ', $parts[1] ) ) : '';
++
++		if ( function_exists( 'mb_substr' ) ) {
++			$memo = mb_substr( $memo, 0, self::MEMO_MAX_LENGTH );
++		} else {
++			$memo = substr( $memo, 0, self::MEMO_MAX_LENGTH );
++		}
++
++		return array(
++			'ip'   => $ip,
++			'memo' => $memo,
++		);
++	}
++
++	/**
++	 * 登録IPのテキスト（1行1件、「IP # メモ」）を解析
++	 *
++	 * @param string $text
++	 * @return array array( 'entries' => array, 'invalid' => array )
++	 */
++	public function parse_ip_text( string $text ): array {
++		$text    = str_replace( array( "\r\n", "\r" ), "\n", $text );
++		$entries = array();
++		$invalid = array();
++
++		foreach ( explode( "\n", $text ) as $line ) {
++			if ( '' === trim( $line ) ) {
++				continue;
++			}
++
++			$parsed = $this->parse_ip_line( $line );
++
++			if ( '' === $parsed['ip'] ) {
++				// メモだけの行（「# 〜」）は無視する
++				continue;
++			}
++
++			if ( ! $this->is_valid_allow_ip( $parsed['ip'] ) ) {
++				$invalid[] = $parsed['ip'];
++				continue;
++			}
++
++			if ( ! isset( $entries[ $parsed['ip'] ] ) ) {
++				$entries[ $parsed['ip'] ] = $parsed;
++			}
++		}
++
++		return array(
++			'entries' => array_values( $entries ),
++			'invalid' => $invalid,
++		);
++	}
++
++	/**
++	 * 登録IPをテキスト（1行1件、「IP # メモ」）に変換
++	 *
++	 * @param array $entries
++	 * @return string
++	 */
++	public function ip_entries_to_text( array $entries ): string {
++		$lines = array();
++
++		foreach ( $entries as $entry ) {
++			$lines[] = '' === $entry['memo'] ? $entry['ip'] : $entry['ip'] . ' # ' . $entry['memo'];
++		}
++
++		return implode( "\n", $lines );
++	}
++
++	/**
++	 * 自動許可の対象ロールを取得
++	 * 未設定（本機能追加前の設定のまま）の場合は null を返し、従来どおり全ロールを対象にする。
++	 *
++	 * @return array|null
++	 */
++	public function get_allowed_roles() {
++		$roles = $this->config->get( self::KEY_ROLES );
++		return is_array( $roles ) ? array_values( $roles ) : null;
++	}
++
++	/**
++	 * ユーザーが自動許可の対象ロールか判定
++	 *
++	 * @param WP_User|null $user
++	 * @return bool
++	 */
++	public function is_user_role_allowed( $user ): bool {
++		$allowed_roles = $this->get_allowed_roles();
++
++		if ( null === $allowed_roles ) {
++			return true;
++		}
++
++		if ( ! is_object( $user ) || empty( $user->roles ) || ! is_array( $user->roles ) ) {
++			return false;
++		}
++
++		return ! empty( array_intersect( $user->roles, $allowed_roles ) );
++	}
++
++	/**
++	 * ログイン履歴（IP単位）を取得
++	 * array( ip => array( 'last_login_at' => int, 'last_user' => string, 'auto_allow_at' => int ) )
++	 *
++	 * @return array
++	 */
++	public function get_login_history(): array {
++		$history = $this->config->get( self::KEY_HISTORY );
++		return is_array( $history ) ? $history : array();
++	}
++
++	/**
++	 * ログイン履歴を記録
++	 *
++	 * @param string $ip
++	 * @param string $user_login
++	 * @param bool   $auto_allow 自動許可の対象ロールによるログインか
++	 * @return void
++	 */
++	public function record_login( string $ip, string $user_login, bool $auto_allow ): void {
++		if ( ! $this->is_valid_allow_ip( $ip ) ) {
++			return;
++		}
++
++		$history = $this->get_login_history();
++		$now     = time();
++		$row     = $history[ $ip ] ?? array();
++
++		$row['last_login_at'] = $now;
++		$row['last_user']     = $user_login;
++
++		if ( $auto_allow ) {
++			$row['auto_allow_at'] = $now;
++		}
++
++		$history[ $ip ] = $row;
++		$this->config->set( self::KEY_HISTORY, $this->prune_login_history( $history ) );
++		$this->config->save();
++	}
++
++	/**
++	 * 新しく登録されたIPの登録日時を記録（「削除候補」判定の起点にする）
++	 *
++	 * @return void
++	 */
++	public function mark_registered_ips(): void {
++		$history = $this->get_login_history();
++		$now     = time();
++
++		foreach ( $this->get_allow_ips() as $ip ) {
++			if ( empty( $history[ $ip ]['registered_at'] ) ) {
++				$history[ $ip ]['registered_at'] = $now;
++			}
++		}
++
++		$this->config->set( self::KEY_HISTORY, $this->prune_login_history( $history ) );
++		$this->config->save();
++	}
++
++	/**
++	 * 不要になったログイン履歴を削除
++	 * 登録IPの履歴は「最終ログイン日」表示のため残し、それ以外は自動許可期間を過ぎたら削除する。
++	 *
++	 * @param array $history
++	 * @return array
++	 */
++	private function prune_login_history( array $history ): array {
++		$registered = $this->get_allow_ips();
++		$expire     = time() - self::AUTO_ALLOW_HOURS * HOUR_IN_SECONDS;
++
++		foreach ( $history as $ip => $row ) {
++			if ( in_array( (string) $ip, $registered, true ) ) {
++				continue;
++			}
++
++			if ( (int) ( $row['auto_allow_at'] ?? 0 ) < $expire ) {
++				unset( $history[ $ip ] );
++			}
++		}
++
++		return $history;
++	}
++
++	/**
++	 * 自動許可期間内のIPを取得
++	 *
++	 * @return array
++	 */
++	private function get_auto_allowed_ips(): array {
++		$expire = time() - self::AUTO_ALLOW_HOURS * HOUR_IN_SECONDS;
++		$ips    = array();
++
++		foreach ( $this->get_login_history() as $ip => $row ) {
++			if ( (int) ( $row['auto_allow_at'] ?? 0 ) >= $expire && $this->is_valid_allow_ip( (string) $ip ) ) {
++				$ips[] = (string) $ip;
++			}
++		}
++
++		return $ips;
++	}
++
++	/**
++	 * ログイン成功時の処理（wp_login）
++	 * 自動許可の対象ロールのときだけ、接続元IPを許可してhtaccessを更新する。
++	 * 対象外ロールのログインではhtaccessを書き換えない（他の許可IPが外れることを防ぐ）。
++	 *
++	 * @param string       $user_login
++	 * @param WP_User|null $user
++	 * @return void
++	 */
++	public function on_login( $user_login = '', $user = null ): void {
++		$ip         = $this->get_client_ip();
++		$allowed    = $this->is_user_role_allowed( $user );
++		$registered = in_array( $ip, $this->get_allow_ips(), true );
++
++		// 対象ロール未設定（従来動作）のときは全ユーザーのIPを記録しない（従来どおりログインテーブルを使う）
++		$record_auto = $allowed && null !== $this->get_allowed_roles();
++
++		if ( $record_auto || $registered ) {
++			$this->record_login( $ip, (string) $user_login, $record_auto );
++		}
++
++		if ( $allowed ) {
++			$this->update();
++		}
++	}
++
++	/**
+ 	 * プライベートIP判定
+ 	 *
+ 	 * @param string $ip
+@@ -194,11 +502,28 @@
+ 			}
+ 		}
+ 
+-		$success_rows = $this->disable_login->get_rows_status_success();
+-		foreach ( $success_rows as $success_row ) {
+-			$tmp_ip = trim( $success_row['ip'] );
+-			if ( false !== filter_var( $tmp_ip, FILTER_VALIDATE_IP ) && false === in_array( $tmp_ip, $allowed_ips ) ) {
++		// 管理画面で登録したIP（ログイン履歴に関係なく常に許可）
++		foreach ( $this->get_allow_ips() as $tmp_ip ) {
++			if ( false === in_array( $tmp_ip, $allowed_ips, true ) ) {
+ 				$allowed_ips[] = $tmp_ip;
++			}
++		}
++
++		if ( null === $this->get_allowed_roles() ) {
++			// 対象ロール未設定：従来どおり、全ユーザーのログイン成功IPを許可
++			$success_rows = $this->disable_login->get_rows_status_success();
++			foreach ( $success_rows as $success_row ) {
++				$tmp_ip = trim( $success_row['ip'] );
++				if ( false !== filter_var( $tmp_ip, FILTER_VALIDATE_IP ) && false === in_array( $tmp_ip, $allowed_ips ) ) {
++					$allowed_ips[] = $tmp_ip;
++				}
++			}
++		} else {
++			// 対象ロールのユーザーがログインしたIPのみ許可
++			foreach ( $this->get_auto_allowed_ips() as $tmp_ip ) {
++				if ( false === in_array( $tmp_ip, $allowed_ips, true ) ) {
++					$allowed_ips[] = $tmp_ip;
++				}
+ 			}
+ 		}
+ 
