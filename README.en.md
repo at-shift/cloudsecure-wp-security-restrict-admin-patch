@@ -51,6 +51,21 @@ wp cldsec-wp-security enable restrict-admin-page --ips="203.0.113.10,198.51.100.
 - Saving the settings rebuilds the allow list. Other administrators may need to log in again.
 - Last logins are recorded only from the time the patch is applied.
 
+### How strict each setup is
+
+| Strictness | Setup | Who can reach the admin area |
+|---|---|---|
+| 1 (strictest) | Allowed IP addresses only (no roles checked) | Only registered IP addresses |
+| 2 | Allowed IP addresses + Administrator only | Registered IP addresses + wherever an administrator logged in (for 24 hours) |
+| 3 | Allowed IP addresses + several roles | Registered IP addresses + wherever a user in a checked role logged in (for 24 hours) |
+| Reference | Official version | Wherever anyone logged in (for 24 hours) |
+
+The more roles you check, the more people can get in just by logging in, so the setup becomes less strict.
+
+- **With setup 1, if your own IP address changes, you are locked out too.** Logging in again does not help. Rename the plugin folder over FTP to lift the restriction ([see here](#the-admin-area-stays-404-after-deleting-the-plugin)), and register your new IP address in the settings before renaming the folder back.
+- The IP address of whoever saves the settings is allowed for 24 hours after saving, even if it is not registered, so that you are not locked out right after saving.
+- In every setup, only `/wp-admin/` is restricted. Brute-force attacks on the login page are not blocked, so combine this with two-factor authentication, a custom login URL, and [attack IP blocking](#using-with-attack-ip-blocking).
+
 ## Usage
 
 ### Without the terminal
