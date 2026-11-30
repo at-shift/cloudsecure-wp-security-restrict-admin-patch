@@ -100,6 +100,18 @@ cd cloudsecure-wp-security-restrict-admin-patch
 
 動作を確認したバージョンは [TESTED_VERSION](TESTED_VERSION) に書いてあります。
 
+## 攻撃IPアドレスのブロックとの併用
+
+このパッチ（と「管理画面アクセス制限」）は、`/wp-admin/` に入れるIPアドレスを絞るためのものです。サイト全体に対して、攻撃してくるIPアドレスを遮断する機能はありません。
+
+攻撃IPアドレスのブロックには、[atshift IP Blocker](https://ja.wordpress.org/plugins/atshift-ip-blocker/) との併用をおすすめします。
+
+- CloudSecure WP Security のログ（読み込みは初期状態で無効）を読み、同じIPアドレスから短時間に繰り返された記録を候補として一覧にします。
+- 管理者が候補を確認して選んだIPアドレスだけを、.htaccess でブロックします。自動でブロックはしません。
+- 変更前の .htaccess のバックアップのダウンロード、変更内容のプレビュー、変更後にサイトが応答しなければ元に戻す処理があります。
+
+どちらのプラグインも、.htaccess の中の自分の区画（このパッチは `# BEGIN restrict_admin_page` 〜 `# END restrict_admin_page`）だけを書き換えます。atshift IP Blocker の動作環境（Apache 2.4、シングルサイトなど）は、プラグインのページで確認してください。併用を始める前に、テスト環境で動作を確認しておくと安心です。
+
 ## よくある不具合と原因
 
 公式版の CloudSecure WP Security で「管理画面アクセス制限」を有効にしたときに起こる不具合と、その原因・対処です。各項目の「このパッチでは」に、パッチを当てた場合の動作を書いています。

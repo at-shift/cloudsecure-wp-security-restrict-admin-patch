@@ -102,6 +102,18 @@ Updating the official plugin overwrites the changes made by this patch.
 
 The version the patch was tested with is listed in [TESTED_VERSION](TESTED_VERSION).
 
+## Using with attack IP blocking
+
+This patch (and the "Admin Page Access Restriction" feature) limits which IP addresses can reach `/wp-admin/`. It does not block attacking IP addresses from the whole site.
+
+To block attacking IP addresses, we recommend using [atshift IP Blocker](https://wordpress.org/plugins/atshift-ip-blocker/) together with this patch.
+
+- It reads CloudSecure WP Security's logs (log reading is off by default) and lists IP addresses with repeated records in a short time as candidates.
+- It blocks only the IP addresses an administrator reviews and selects, using `.htaccess`. It never blocks automatically.
+- It has a backup download of the current `.htaccess`, a preview of the changes, and a rollback if the site stops responding after a change.
+
+Each plugin rewrites only its own section of `.htaccess` (this patch uses `# BEGIN restrict_admin_page` to `# END restrict_admin_page`). Check the requirements of atshift IP Blocker (such as Apache 2.4 and a single-site install) on its plugin page. Before using them together, it is a good idea to test on a staging site first.
+
 ## Common problems and causes
 
 These are problems that occur when "Admin Page Access Restriction" is enabled in the official CloudSecure WP Security, with their causes and fixes. Under "With this patch", each item explains how the patch changes the behavior.
