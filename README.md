@@ -1,5 +1,7 @@
 # CloudSecure WP Security 管理画面アクセス制限 拡張パッチ
 
+**日本語** | [English](README.en.md)
+
 WordPress プラグイン [CloudSecure WP Security](https://wordpress.org/plugins/cloudsecure-wp-security/) の「管理画面アクセス制限」機能を拡張する**非公式パッチ**です。
 
 > [!IMPORTANT]
