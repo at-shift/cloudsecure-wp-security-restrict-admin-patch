@@ -2,7 +2,7 @@
 
 [日本語](README.md) | **English**
 
-An **unofficial patch** that extends the "Admin Page Access Restriction" (管理画面アクセス制限) feature of the WordPress plugin [CloudSecure WP Security](https://wordpress.org/plugins/cloudsecure-wp-security/).
+An **unofficial patch** that extends the "Admin Page Access Restriction" feature of the WordPress plugin [CloudSecure WP Security](https://wordpress.org/plugins/cloudsecure-wp-security/).
 
 > [!IMPORTANT]
 > This is an unofficial patch. It is not affiliated with the plugin's developer (CloudSecure / XServer Inc.).
@@ -24,13 +24,13 @@ This patch fixes these problems by adding **login-based allowing that depends on
 
 ## New settings
 
-The plugin's admin screens are in Japanese. Labels are shown in Japanese with an English translation.
+Note: the plugin's admin screens are available in Japanese only.
 
 | Setting | Description |
 |---|---|
-| 自動許可する権限グループ (Roles to allow automatically) | Choose which roles get their IP address allowed when they log in. Both standard WordPress roles and roles added by other plugins are listed. Logins by roles that are not selected do not rewrite `.htaccess`. The default for new installs is Administrator only. |
-| 許可IPアドレス (Allowed IP addresses) | Register multiple IP addresses (IPv4 / IPv6, one per line) that are always allowed, regardless of login history. You can add a note after `#`, as in `203.0.113.10 # Office`. |
-| Last login list | Shows the last login time and user name for each registered IP address. IP addresses with no login for 90 days or more since they were registered (or last logged in) are marked 削除候補 (candidate for removal). |
+| Roles to allow automatically | Choose which roles get their IP address allowed when they log in. Both standard WordPress roles and roles added by other plugins are listed. Logins by roles that are not selected do not rewrite `.htaccess`. The default for new installs is Administrator only. |
+| Allowed IP addresses | Register multiple IP addresses (IPv4 / IPv6, one per line) that are always allowed, regardless of login history. You can add a note after `#`, as in `203.0.113.10 # Office`. |
+| Last login list | Shows the last login time and user name for each registered IP address. IP addresses with no login for 90 days or more since they were registered (or last logged in) are marked as candidates for removal. |
 
 You can also configure these with WP-CLI:
 
@@ -68,7 +68,7 @@ Updating the official plugin overwrites the changes made by this patch. Check wh
 ```
 
 - If it succeeds, update the plugin with the new zip.
-- If it reports that the patch does not apply (パッチが当たりません), the official plugin has changed the affected files, and the patch needs to be updated.
+- If it reports that the patch does not apply, the official plugin has changed the affected files, and the patch needs to be updated.
 
 The version the patch was tested with is listed in [TESTED_VERSION](TESTED_VERSION).
 
