@@ -49,6 +49,26 @@ wp cldsec-wp-security enable restrict-admin-page --ips="203.0.113.10,198.51.100.
 
 ## Usage
 
+### Without the terminal
+
+A zip with the patch already applied is available on the [Releases](https://github.com/at-shift/cloudsecure-wp-security-restrict-admin-patch/releases/latest) page. Download it and upload it to WordPress.
+
+1. Open the [latest release](https://github.com/at-shift/cloudsecure-wp-security-restrict-admin-patch/releases/latest).
+2. Check the plugin version in the release title. Do not install it if it is for an older version than the CloudSecure WP Security installed on your site, because that would downgrade the plugin.
+3. Under "Assets", click `cloudsecure-wp-security-<version>-multi-ip.zip` to download it. "Source code" is not the plugin, so do not use it.
+4. In the WordPress admin, go to Plugins > Add New Plugin and click "Upload Plugin" at the top.
+5. Choose the downloaded zip and click "Install Now".
+6. If WordPress says the plugin is already installed, click "Replace current with uploaded".
+7. Open CloudSecure WP Security > 管理画面アクセス制限 (Admin Page Access Restriction), set the roles and allowed IP addresses, and save.
+
+> [!TIP]
+> Safari on a Mac may unzip downloads automatically, leaving a folder instead of a zip. If that happens, turn off "Open 'safe' files after downloading" in Safari > Settings > General and download again, or use another browser such as Chrome.
+
+> [!WARNING]
+> Before you start, make sure you can access your site's files with FTP or your host's file manager. If you ever get locked out of the admin area, rename the `wp-content/plugins/cloudsecure-wp-security` folder to stop the plugin, then remove the section from `# BEGIN restrict_admin_page` to `# END restrict_admin_page` in `.htaccess`.
+
+### With the terminal
+
 You need macOS or Linux with `curl`, `unzip`, `zip`, and `patch`.
 
 ```bash
@@ -57,13 +77,17 @@ cd cloudsecure-wp-security-restrict-admin-patch
 ./build.sh
 ```
 
-This creates `dist/cloudsecure-wp-security-<version>-multi-ip.zip`. In the WordPress admin, go to Plugins > Add New > Upload Plugin, upload the zip, and replace the existing plugin.
+This creates `dist/cloudsecure-wp-security-<version>-multi-ip.zip`. Upload it as in steps 4 to 7 above.
 
-The script downloads the official version from wordpress.org, applies the patches in `patches/`, and builds the zip. This repository does not contain the plugin itself.
+The script downloads the official version from wordpress.org, applies the patches in `patches/`, and builds the zip.
 
 ## When the official plugin is updated
 
-Updating the official plugin overwrites the changes made by this patch. Check whether the patch applies to the new version:
+Updating the official plugin overwrites the changes made by this patch.
+
+**Without the terminal**: After updating to the official version in WordPress, check [Releases](https://github.com/at-shift/cloudsecure-wp-security-restrict-admin-patch/releases) for a zip for that version and upload it again as above. Until one is available, the added settings (roles and allowed IP addresses) have no effect, and the plugin behaves like the official version.
+
+**With the terminal**: Check whether the patch applies to the new version:
 
 ```bash
 ./build.sh 1.4.20

@@ -47,6 +47,26 @@ wp cldsec-wp-security enable restrict-admin-page --ips="203.0.113.10,198.51.100.
 
 ## 使い方
 
+### ターミナルを使わない方法
+
+パッチを当てた zip を [Releases](https://github.com/at-shift/cloudsecure-wp-security-restrict-admin-patch/releases/latest) に置いています。ダウンロードして WordPress にアップロードするだけで使えます。
+
+1. [最新の Release](https://github.com/at-shift/cloudsecure-wp-security-restrict-admin-patch/releases/latest) を開きます。
+2. タイトルに書かれた対応バージョンを確認します。お使いのサイトの CloudSecure WP Security より古いバージョン用の場合は、インストールしないでください（プラグインが古いバージョンに戻ってしまいます）。
+3. 「Assets」の中の `cloudsecure-wp-security-<バージョン>-multi-ip.zip` をクリックしてダウンロードします。「Source code」はプラグインではないので使いません。
+4. WordPress の管理画面で「プラグイン > 新規プラグインを追加」を開き、上部の「プラグインのアップロード」をクリックします。
+5. ダウンロードした zip を選んで「今すぐインストール」をクリックします。
+6. 「このプラグインはすでにインストールされています」と表示されたら、「現在のものをアップロードしたもので置き換える」をクリックします。
+7. 「CloudSecure WP Security > 管理画面アクセス制限」を開いて、権限グループと許可IPアドレスを設定し、保存します。
+
+> [!TIP]
+> Mac の Safari では、ダウンロードした zip が自動で展開されてフォルダになることがあります。その場合は Safari の「設定 > 一般」で「ダウンロード後、"安全な"ファイルを開く」のチェックを外してからダウンロードし直すか、Chrome などほかのブラウザを使ってください。
+
+> [!WARNING]
+> 念のため、作業前に FTP やサーバーのファイルマネージャーでサイトのファイルを操作できることを確認しておいてください。万一管理画面に入れなくなった場合は、`wp-content/plugins/cloudsecure-wp-security` フォルダの名前を変えるとプラグインが止まり、管理画面に入れるようになります（その後 .htaccess に残った `# BEGIN restrict_admin_page` 〜 `# END restrict_admin_page` の部分も削除してください）。
+
+### ターミナルで作る方法
+
 macOS / Linux で `curl` `unzip` `zip` `patch` が使える環境が必要です。
 
 ```bash
@@ -55,13 +75,17 @@ cd cloudsecure-wp-security-restrict-admin-patch
 ./build.sh
 ```
 
-`dist/cloudsecure-wp-security-<バージョン>-multi-ip.zip` ができます。WordPress の管理画面の「プラグイン > 新規追加 > プラグインのアップロード」からアップロードし、既存のプラグインを置き換えてください。
+`dist/cloudsecure-wp-security-<バージョン>-multi-ip.zip` ができます。上の手順 4〜7 と同じようにアップロードしてください。
 
-スクリプトは wordpress.org から公式版をダウンロードし、`patches/` のパッチを当てて zip を作ります。このリポジトリにはプラグイン本体は含まれていません。
+スクリプトは wordpress.org から公式版をダウンロードし、`patches/` のパッチを当てて zip を作ります。
 
 ## 公式版が更新されたら
 
-公式版を更新すると、このパッチの変更は上書きされて消えます。新しいバージョンにパッチが当たるか試してください。
+公式版を更新すると、このパッチの変更は上書きされて消えます。
+
+**ターミナルを使わない場合**：WordPress で公式版に更新したあと、[Releases](https://github.com/at-shift/cloudsecure-wp-security-restrict-admin-patch/releases) にそのバージョン用の zip が出ていれば、上の手順でアップロードし直してください。まだ出ていない場合は、追加の設定（権限グループ・許可IPアドレス）が効かず、公式版と同じ動作になります。
+
+**ターミナルを使う場合**：新しいバージョンにパッチが当たるか試してください。
 
 ```bash
 ./build.sh 1.4.20
