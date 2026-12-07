@@ -37,7 +37,7 @@ PLUGIN_DIR="$WORK/$SLUG"
 
 echo "==> パッチが当たるか確認"
 for p in "$ROOT"/patches/*.patch; do
-	if ! patch -d "$PLUGIN_DIR" -p1 --dry-run --silent < "$p" > /dev/null; then
+	if ! patch -d "$PLUGIN_DIR" -p1 --fuzz=0 --dry-run --silent < "$p" > /dev/null; then
 		echo "エラー: $(basename "$p") が ${VERSION} に当たりません。" >&2
 		echo "公式側で該当ファイルが変更された可能性があります。パッチの更新が必要です。" >&2
 		exit 1
@@ -47,7 +47,7 @@ done
 echo "==> パッチを適用"
 for p in "$ROOT"/patches/*.patch; do
 	echo "    $(basename "$p")"
-	patch -d "$PLUGIN_DIR" -p1 --silent --no-backup-if-mismatch < "$p"
+	patch -d "$PLUGIN_DIR" -p1 --fuzz=0 --silent --no-backup-if-mismatch < "$p"
 done
 
 # 変更したファイルのPHP構文チェック（php が無ければ省略）

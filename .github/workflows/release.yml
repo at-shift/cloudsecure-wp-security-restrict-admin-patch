@@ -24,11 +24,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="$(tr -d '[:space:]' < TESTED_VERSION)"
+          NOTES_FILE=".github/release-notes/${VERSION}.md"
+          test -f "$NOTES_FILE"
           gh release create "$GITHUB_REF_NAME" dist/*.zip \
             --title "$GITHUB_REF_NAME（CloudSecure WP Security $VERSION 用 / for $VERSION）" \
-            --notes "CloudSecure WP Security ${VERSION} に拡張パッチを当てた zip です。使い方は README を参照してください。
-
-          The zip of CloudSecure WP Security ${VERSION} with the extension patch applied. See the README for how to install it.
-
-          ※ 非公式パッチです。開発元（CloudSecure / エックスサーバー株式会社）とは無関係です。
-          This is an unofficial patch, not affiliated with the plugin's developer."
+            --notes-file "$NOTES_FILE"
